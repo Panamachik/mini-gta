@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Мини GTA v2.0 beta</title>
+<title>Мини GTA v2.5 beta</title>
 <style>
 :root{color-scheme:dark;box-sizing:border-box}
 html,body{margin:0;height:100%;background:#23262b;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -80,11 +80,12 @@ canvas{display:block;width:100%;height:100%}
 #gunshop button{padding:14px;border-radius:12px;border:2px solid #555;background:#2d323b;color:#fff;font:600 16px system-ui,sans-serif}
 #gunshop button:active{background:#454c58}
 #gsmsg{min-height:18px;color:#ffd166;font-size:14px}
+#gunshop button:disabled{opacity:.5}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><span id="m">$0</span><small>v2.0 beta · стрельба · левая часть экрана — джойстик</small>
+<div id="hud"><span id="m">$0</span><small>v2.5 beta · оружие · левая часть экрана — джойстик</small>
 <div id="fb" hidden><i id="fi"></i><b id="ft"></b></div>
 <div id="am" hidden></div></div>
 <button id="act">Сесть</button>
@@ -93,13 +94,15 @@ canvas{display:block;width:100%;height:100%}
 <h2>Оружейный</h2>
 <div id="gsh"></div>
 <div id="gsmsg"></div>
-<button id="gsbuy">Патроны ×12 · $150</button>
+<button id="gsbuy">Патроны ×20 · $150</button>
+<button id="gsw1">Дробовик · $2000</button>
+<button id="gsw2">Автомат · $4000</button>
 <button id="gsx">Закрыть</button>
 </div>
 <button id="menubtn">☰</button>
 <div id="menu">
 <h1>МИНИ GTA</h1>
-<p>v2.0 beta</p>
+<p>v2.5 beta</p>
 <p id="menuacc"></p>
 <div id="menubox"></div>
 </div>
@@ -108,8 +111,8 @@ canvas{display:block;width:100%;height:100%}
 <h2>Инвентарь</h2>
 <div id="slots">
 <button id="slot0" class="slot"><b>🔫</b><span>Пистолет</span></button>
-<button class="slot" disabled></button>
-<button class="slot" disabled></button>
+<button id="slot1" class="slot" disabled><b>🧨</b><span>Дробовик</span></button>
+<button id="slot2" class="slot" disabled><b>⚡</b><span>Автомат</span></button>
 <button class="slot" disabled></button>
 <button class="slot" disabled></button>
 <button class="slot" disabled></button>
@@ -265,33 +268,64 @@ const invEl=document.getElementById('inv'),invb=document.getElementById('invb'),
 let invOpen=false,gunOn=false;
 // v2.0 beta: стрельба (патроны покупаются в оружейном, мишени рядом с ним)
 let ammo=12,fireCd=0,gsOpen=false,gsLock=false;
+let curW=null,firing=false,vg=null,own={shotgun:false,smg:false};
+const WP={pistol:{n:'Пистолет',cd:.25,cost:1,pel:1,spr:0,v:700,r:520},shotgun:{n:'Дробовик',cd:.85,cost:2,pel:6,spr:.18,v:650,r:300},smg:{n:'Автомат',cd:.1,cost:1,pel:1,spr:.05,v:800,r:480}};
 const bullets=[],GSX=1860,GSY=532;
 const targets=[{x:1732,y:600,t:0},{x:1732,y:660,t:0},{x:1732,y:720,t:0}];
 const fireBtn=document.getElementById('fire'),amEl=document.getElementById('am'),gsEl=document.getElementById('gunshop'),gsh=document.getElementById('gsh'),gsm=document.getElementById('gsmsg');
 function fire(){
   if(!gunOn||P.car||menuOpen||shopOpen||paintOpen||fuelOpen||invOpen||gsOpen||fireCd>0)return;
-  if(ammo<=0){msg='Нет патронов';msgT=1.5;return}
-  ammo--;fireCd=.25;
-  bullets.push({x:P.x+Math.cos(P.a)*14,y:P.y+Math.sin(P.a)*14,a:P.a,d:0});
+  const W=WP[curW];
+  if(ammo<W.cost){msg='Нет патронов';msgT=1.5;return}
+  ammo-=W.cost;fireCd=W.cd;
+  for(let n=0;n<W.pel;n++)bullets.push({x:P.x+Math.cos(P.a)*14,y:P.y+Math.sin(P.a)*14,a:P.a+(Math.random()-.5)*2*W.spr,d:0,v:W.v,r:W.r});
 }
-fireBtn.addEventListener('pointerdown',e=>{e.preventDefault();fire()});
-function openGS(){gsOpen=true;gsm.textContent='';gsh.textContent='Патроны: '+ammo;gsEl.hidden=false}
+fireBtn.addEventListener('pointerdown',e=>{e.preventDefault();firing=true;fire()});
+const stopF=()=>{firing=false};
+fireBtn.addEventListener('pointerup',stopF);fireBtn.addEventListener('pointercancel',stopF);
+const slot1=document.getElementById('slot1'),slot2=document.getElementById('slot2'),gsw1=document.getElementById('gsw1'),gsw2=document.getElementById('gsw2');
+function setWeapon(w){
+  curW=w;gunOn=!!w;
+  [['pistol',slot0],['shotgun',slot1],['smg',slot2]].forEach(([k,el])=>{
+    el.classList.toggle('on',curW===k);
+    el.querySelector('span').textContent=curW===k?'В руке':WP[k].n;
+  });
+  invb.classList.toggle('on',gunOn);
+  im.textContent=w?WP[w].n+' в руке':'Оружие убрано';
+}
+function refreshInv(){slot1.disabled=!own.shotgun;slot2.disabled=!own.smg}
+function gsRefresh(){
+  gsw1.textContent=own.shotgun?'Дробовик ✓ куплен':'Дробовик · $2000';gsw1.disabled=own.shotgun;
+  gsw2.textContent=own.smg?'Автомат ✓ куплен':'Автомат · $4000';gsw2.disabled=own.smg;
+}
+slot1.addEventListener('click',()=>setWeapon(curW==='shotgun'?null:'shotgun'));
+slot2.addEventListener('click',()=>setWeapon(curW==='smg'?null:'smg'));
+function buyW(k,price){
+  if(own[k])return;
+  if(money<price){gsm.textContent='Нужно $'+price;return}
+  money-=price;own[k]=true;gsRefresh();refreshInv();
+  gsm.textContent=WP[k].n+' куплен! Достань из инвентаря';
+}
+gsw1.addEventListener('click',()=>buyW('shotgun',2000));
+gsw2.addEventListener('click',()=>buyW('smg',4000));
+function openGS(){gsOpen=true;gsm.textContent='';gsh.textContent='Патроны: '+ammo;gsRefresh();gsEl.hidden=false}
 function closeGS(){gsOpen=false;gsLock=true;gsEl.hidden=true}
 document.getElementById('gsx').addEventListener('click',closeGS);
 document.getElementById('gsbuy').addEventListener('click',()=>{
-  if(ammo>=60){gsm.textContent='Больше 60 не унести';return}
+  if(ammo>=120){gsm.textContent='Больше 120 не унести';return}
   if(money<150){gsm.textContent='Нужно $150';return}
-  money-=150;ammo=Math.min(60,ammo+12);gsh.textContent='Патроны: '+ammo;gsm.textContent='Куплено +12';
+  money-=150;ammo=Math.min(120,ammo+20);gsh.textContent='Патроны: '+ammo;gsm.textContent='Куплено +20';
 });
 function stepBullets(dt){
   if(fireCd>0)fireCd-=dt;
+  if(firing)fire();
   for(const tg of targets)if(tg.t>0)tg.t-=dt;
   for(let i=bullets.length-1;i>=0;i--){
     const b=bullets[i];let dead=false;
     for(let s=0;s<4&&!dead;s++){
-      const st=700*dt/4;
+      const st=(b.v||700)*dt/4;
       b.x+=Math.cos(b.a)*st;b.y+=Math.sin(b.a)*st;b.d+=st;
-      if(b.d>520||solid(b.x,b.y)){dead=true;break}
+      if(b.d>(b.r||520)||solid(b.x,b.y)){dead=true;break}
       for(let k=0;k<peds.length&&!dead;k++){
         const p=peds[k];
         if(Math.hypot(p.x-b.x,p.y-b.y)<12){peds[k]=newPed();wanted=Math.min(5,wanted+1);wTimer=Math.max(wTimer,20);msg='Стрельба по людям!';msgT=1.5;dead=true}
@@ -333,7 +367,7 @@ function closeInv(){invOpen=false;invEl.hidden=true}
 invb.addEventListener('pointerdown',e=>{e.preventDefault();invOpen?closeInv():openInv()});
 document.getElementById('invx').addEventListener('click',closeInv);
 slot0.addEventListener('click',()=>{
-  gunOn=!gunOn;
+  setWeapon(curW==='pistol'?null:'pistol');return;
   slot0.classList.toggle('on',gunOn);invb.classList.toggle('on',gunOn);
   slot0.querySelector('span').textContent=gunOn?'В руке':'Пистолет';
   im.textContent=gunOn?'Пистолет в руке':'Пистолет убран';
@@ -413,7 +447,7 @@ try{
   }
 }catch(e){}
 function save(){
-  try{if(curSlot===null||menuOpen||curAcc===null)return;putSlot(curSlot,{t:Date.now(),money,cars:cars.map(c=>({x:Math.round(c.x),y:Math.round(c.y),a:c.a,m:c.m,c:c.c,f:c.f})),px:Math.round(P.x),py:Math.round(P.y),pa:P.a,ci:cars.indexOf(P.car),am:ammo})}catch(e){}
+  try{if(curSlot===null||menuOpen||curAcc===null)return;putSlot(curSlot,{t:Date.now(),money,cars:cars.map(c=>({x:Math.round(c.x),y:Math.round(c.y),a:c.a,m:c.m,c:c.c,f:c.f})),px:Math.round(P.x),py:Math.round(P.y),pa:P.a,ci:cars.indexOf(P.car),am:ammo,ow:own})}catch(e){}
 }
 setInterval(save,3000);
 addEventListener('pagehide',()=>{lastCloud=0;save()});
@@ -562,8 +596,8 @@ function resetState(){
   cars.length=0;
   cars.push({x:C*2+170,y:C*2+60,a:0,v:0,c:'#e63946'},{x:C*4+200,y:C*3+60,a:Math.PI,v:0,c:'#2a9d8f'},{x:C*3+60,y:C*5+200,a:Math.PI/2,v:0,c:'#f4a261'});
   P.x=C*2+60;P.y=C*2+60;P.a=0;P.car=null;
-  if(gunOn)slot0.click();
-  ammo=12;bullets.length=0;
+  if(gunOn)setWeapon(null);
+  ammo=12;bullets.length=0;own={shotgun:false,smg:false};refreshInv();
 }
 function loadSlot(d){
   resetState();
@@ -572,6 +606,7 @@ function loadSlot(d){
   P.x=Number.isFinite(d.px)?d.px:C*2+60;P.y=Number.isFinite(d.py)?d.py:C*2+60;P.a=d.pa||0;
   P.car=d.ci>=0&&cars[d.ci]?cars[d.ci]:null;
   ammo=Number.isFinite(d.am)?d.am:12;
+  own=Object.assign({shotgun:false,smg:false},d.ow||{});refreshInv();
 }
 function closeMenu(){menuOpen=false;menuEl.hidden=true}
 function begin(n,fresh){curSlot=n;closeMenu();if(fresh){lastCloud=0;save()}}
@@ -754,9 +789,12 @@ function update(dt){
 function drawCar(c){
   g.save();g.translate(c.x,c.y);g.rotate(c.a);
   g.fillStyle='rgba(0,0,0,.3)';g.fillRect(-23,-10,48,26);
-  g.fillStyle=c.c;g.fillRect(-24,-13,48,26);
+  g.fillStyle='#15171a';g.fillRect(-17,-15,10,4);g.fillRect(-17,11,10,4);g.fillRect(9,-15,10,4);g.fillRect(9,11,10,4);
+  g.fillStyle=c.c;g.beginPath();if(g.roundRect)g.roundRect(-24,-13,48,26,5);else g.rect(-24,-13,48,26);g.fill();
+  g.fillStyle='rgba(255,255,255,.18)';g.fillRect(-14,-11,22,3);
   g.fillStyle='#1d2430';g.fillRect(2,-10,12,20);g.fillRect(-16,-10,8,20);
   g.fillStyle='#fff8c4';g.fillRect(22,-11,3,6);g.fillRect(22,5,3,6);
+  g.fillStyle='#ff3b3b';g.fillRect(-25,-11,2,6);g.fillRect(-25,5,2,6);
   g.restore();
 }
 function draw(){
@@ -773,11 +811,22 @@ function draw(){
     g.moveTo(x,y+R/2);g.lineTo(x+C,y+R/2);g.moveTo(x+R/2,y);g.lineTo(x+R/2,y+C);
   }
   g.stroke();g.setLineDash([]);
+  g.strokeStyle='rgba(255,255,255,.22)';g.lineWidth=2;g.beginPath();
+  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
+    const x=i*C,y=j*C;
+    g.moveTo(x+R,y+3);g.lineTo(x+C,y+3);g.moveTo(x+R,y+R-3);g.lineTo(x+C,y+R-3);
+    g.moveTo(x+3,y+R);g.lineTo(x+3,y+C);g.moveTo(x+R-3,y+R);g.lineTo(x+R-3,y+C);
+  }
+  g.stroke();
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
     const x=i*C+R,y=j*C+R,h=(i*47+j*83)%360;
-    g.fillStyle='#8b9099';g.fillRect(x,y,C-R,C-R);
+    g.fillStyle='#8b9099';g.fillRect(x,y,C-R,C-R);g.strokeStyle='#6d727b';g.lineWidth=2;g.strokeRect(x+1,y+1,C-R-2,C-R-2);
+    g.fillStyle='rgba(0,0,0,.28)';g.fillRect(x+31,y+31,C-R-48,C-R-48);
     g.fillStyle='hsl('+h+',30%,40%)';g.fillRect(x+24,y+24,C-R-48,C-R-48);
     g.fillStyle='hsl('+h+',30%,52%)';g.fillRect(x+40,y+40,C-R-80,C-R-80);
+    g.strokeStyle='rgba(255,255,255,.2)';g.lineWidth=2;g.strokeRect(x+40,y+40,C-R-80,C-R-80);
+    g.fillStyle='rgba(0,0,0,.2)';g.fillRect(x+58,y+58,36,26);g.fillRect(x+C-R-102,y+C-R-96,30,30);
+    g.fillStyle='rgba(255,255,255,.12)';g.fillRect(x+60,y+60,32,3);
   }
   g.fillStyle='#b8860b';g.fillRect(1344,1344,232,232);g.fillStyle='#e0a82e';g.fillRect(1360,1360,200,200);
   g.fillStyle='#fff';g.font='800 30px system-ui,sans-serif';g.textAlign='center';g.fillText('АВТО',1460,1470);
@@ -826,6 +875,7 @@ function draw(){
   }
   for(const p of peds){
     if(Math.abs(p.x-P.x)>hw||Math.abs(p.y-P.y)>hh)continue;
+    g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(p.x+2,p.y+3,7,5,0,0,7);g.fill();
     g.fillStyle='hsl('+p.h+',60%,55%)';g.beginPath();g.arc(p.x,p.y,6,0,7);g.fill();
     g.fillStyle='#f1c9a5';g.beginPath();g.arc(p.x,p.y,3,0,7);g.fill();
   }
@@ -848,14 +898,24 @@ function draw(){
   for(const q of pops){g.globalAlpha=Math.max(0,q.t);g.fillStyle='#ffd166';g.fillText(q.s||'+$50',q.x,q.y-10-24*(1-q.t))}
   g.globalAlpha=1;
   if(!P.car){
+    g.fillStyle='rgba(0,0,0,.28)';g.beginPath();g.ellipse(P.x+2,P.y+4,10,7,0,0,7);g.fill();
     g.fillStyle='#ffd166';g.strokeStyle='#222';g.lineWidth=3;
     g.beginPath();g.arc(P.x,P.y,9,0,7);g.fill();g.stroke();
     g.fillStyle='#222';g.beginPath();g.arc(P.x+Math.cos(P.a)*5,P.y+Math.sin(P.a)*5,3,0,7);g.fill();
-    if(gunOn){g.save();g.translate(P.x,P.y);g.rotate(P.a);g.fillStyle='#333';g.fillRect(6,-2,14,4);g.fillStyle='#555';g.fillRect(6,1,5,6);g.restore()}
+    if(gunOn){g.save();g.translate(P.x,P.y);g.rotate(P.a);
+    if(curW==='shotgun'){g.fillStyle='#6b4b2a';g.fillRect(4,-2,8,5);g.fillStyle='#2b2b2b';g.fillRect(10,-2,18,3)}
+    else if(curW==='smg'){g.fillStyle='#222';g.fillRect(6,-3,20,5);g.fillStyle='#444';g.fillRect(10,2,4,7)}
+    else{g.fillStyle='#333';g.fillRect(6,-2,14,4);g.fillStyle='#555';g.fillRect(6,1,5,6)}
+    g.restore()}
   }
   g.setTransform(dpr,0,0,dpr,0,0);
   {
     const ms=Math.min(130,Math.min(W,H)*.34),mx=W-ms-12,my=TOP,k=ms/S;
+    if(!vg||vg.w!==W||vg.h!==H){
+      const rg=g.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.max(W,H)*.75);
+      rg.addColorStop(0,'rgba(0,0,0,0)');rg.addColorStop(1,'rgba(0,0,0,.35)');vg={w:W,h:H,r:rg};
+    }
+    g.fillStyle=vg.r;g.fillRect(0,0,W,H);
     g.globalAlpha=.85;g.fillStyle='#2a2e35';g.fillRect(mx,my,ms,ms);
     g.fillStyle='#5b616b';
     for(let i=0;i<N;i++)for(let j=0;j<N;j++)g.fillRect(mx+(i*C+R)*k,my+(j*C+R)*k,(C-R)*k,(C-R)*k);
