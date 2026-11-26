@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Мини GTA v1.5 beta rework</title>
+<title>Мини GTA v2.0 beta</title>
 <style>
 :root{color-scheme:dark;box-sizing:border-box}
 html,body{margin:0;height:100%;background:#23262b;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -69,17 +69,37 @@ canvas{display:block;width:100%;height:100%}
 #menubox .err{color:#ff8a8a;font-size:14px;min-height:18px}
 #menubox .note{color:#aab4c4;font-size:12px}
 #menuacc{color:#ffd166;opacity:1;min-height:18px}
+#fire{position:fixed;right:126px;bottom:calc(env(safe-area-inset-bottom,0px) + 38px);width:76px;height:76px;border-radius:50%;border:3px solid #ff5a5a;background:rgba(20,20,20,.55);font-size:28px;line-height:1;padding:0;touch-action:none}
+#fire[hidden]{display:none}
+#fire:active{background:rgba(255,90,90,.35)}
+#am{margin-top:4px;font:700 14px system-ui,sans-serif;text-shadow:0 2px 4px #000}
+#am[hidden]{display:none}
+#gunshop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(86vw,320px);box-sizing:border-box;padding:16px;display:flex;flex-direction:column;gap:10px;background:rgba(25,28,34,.95);border:2px solid #ff5a5a;border-radius:16px;color:#fff;z-index:5;touch-action:none}
+#gunshop[hidden]{display:none}
+#gunshop h2{margin:0 0 2px;font-size:20px}
+#gunshop button{padding:14px;border-radius:12px;border:2px solid #555;background:#2d323b;color:#fff;font:600 16px system-ui,sans-serif}
+#gunshop button:active{background:#454c58}
+#gsmsg{min-height:18px;color:#ffd166;font-size:14px}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><span id="m">$0</span><small>v1.5 beta rework · облако · левая часть экрана — джойстик</small>
-<div id="fb" hidden><i id="fi"></i><b id="ft"></b></div></div>
+<div id="hud"><span id="m">$0</span><small>v2.0 beta · стрельба · левая часть экрана — джойстик</small>
+<div id="fb" hidden><i id="fi"></i><b id="ft"></b></div>
+<div id="am" hidden></div></div>
 <button id="act">Сесть</button>
+<button id="fire" hidden>🔫</button>
+<div id="gunshop" hidden>
+<h2>Оружейный</h2>
+<div id="gsh"></div>
+<div id="gsmsg"></div>
+<button id="gsbuy">Патроны ×12 · $150</button>
+<button id="gsx">Закрыть</button>
+</div>
 <button id="menubtn">☰</button>
 <div id="menu">
 <h1>МИНИ GTA</h1>
-<p>v1.5 beta rework</p>
+<p>v2.0 beta</p>
 <p id="menuacc"></p>
 <div id="menubox"></div>
 </div>
@@ -198,6 +218,7 @@ addEventListener('pointerup',up);addEventListener('pointercancel',up);
 addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT')return;keys[e.key.toLowerCase()]=1;
   if(!menuOpen&&(e.key==='e'||e.key===' '))act();
+  if(!menuOpen&&e.key==='f')fire();
 });
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0});
 function input(){
@@ -242,6 +263,47 @@ let fuelOpen=false,fuelLock=false,lastPc=-1;
 // v5.5: инвентарь (пока только пистолет в руку, без стрельбы)
 const invEl=document.getElementById('inv'),invb=document.getElementById('invb'),slot0=document.getElementById('slot0'),im=document.getElementById('invmsg');
 let invOpen=false,gunOn=false;
+// v2.0 beta: стрельба (патроны покупаются в оружейном, мишени рядом с ним)
+let ammo=12,fireCd=0,gsOpen=false,gsLock=false;
+const bullets=[],GSX=1860,GSY=532;
+const targets=[{x:1732,y:600,t:0},{x:1732,y:660,t:0},{x:1732,y:720,t:0}];
+const fireBtn=document.getElementById('fire'),amEl=document.getElementById('am'),gsEl=document.getElementById('gunshop'),gsh=document.getElementById('gsh'),gsm=document.getElementById('gsmsg');
+function fire(){
+  if(!gunOn||P.car||menuOpen||shopOpen||paintOpen||fuelOpen||invOpen||gsOpen||fireCd>0)return;
+  if(ammo<=0){msg='Нет патронов';msgT=1.5;return}
+  ammo--;fireCd=.25;
+  bullets.push({x:P.x+Math.cos(P.a)*14,y:P.y+Math.sin(P.a)*14,a:P.a,d:0});
+}
+fireBtn.addEventListener('pointerdown',e=>{e.preventDefault();fire()});
+function openGS(){gsOpen=true;gsm.textContent='';gsh.textContent='Патроны: '+ammo;gsEl.hidden=false}
+function closeGS(){gsOpen=false;gsLock=true;gsEl.hidden=true}
+document.getElementById('gsx').addEventListener('click',closeGS);
+document.getElementById('gsbuy').addEventListener('click',()=>{
+  if(ammo>=60){gsm.textContent='Больше 60 не унести';return}
+  if(money<150){gsm.textContent='Нужно $150';return}
+  money-=150;ammo=Math.min(60,ammo+12);gsh.textContent='Патроны: '+ammo;gsm.textContent='Куплено +12';
+});
+function stepBullets(dt){
+  if(fireCd>0)fireCd-=dt;
+  for(const tg of targets)if(tg.t>0)tg.t-=dt;
+  for(let i=bullets.length-1;i>=0;i--){
+    const b=bullets[i];let dead=false;
+    for(let s=0;s<4&&!dead;s++){
+      const st=700*dt/4;
+      b.x+=Math.cos(b.a)*st;b.y+=Math.sin(b.a)*st;b.d+=st;
+      if(b.d>520||solid(b.x,b.y)){dead=true;break}
+      for(let k=0;k<peds.length&&!dead;k++){
+        const p=peds[k];
+        if(Math.hypot(p.x-b.x,p.y-b.y)<12){peds[k]=newPed();wanted=Math.min(5,wanted+1);wTimer=Math.max(wTimer,20);msg='Стрельба по людям!';msgT=1.5;dead=true}
+      }
+      for(const t of traffic){if(!dead&&Math.hypot(t.x-b.x,t.y-b.y)<26){t.stun=5;dead=true}}
+      for(const tg of targets){
+        if(!dead&&tg.t<=0&&Math.hypot(tg.x-b.x,tg.y-b.y)<14){tg.t=3;money+=30;pops.push({x:tg.x,y:tg.y,t:1,s:'+$30'});dead=true}
+      }
+    }
+    if(dead)bullets.splice(i,1);
+  }
+}
 let jwCd=0,jwLock=false;const JWX=3460,JWY=1732,PGX=1010,PGY=1925;
 const SC=['#e63946','#ffd166','#4cc9f0','#2ecc71','#fb8500','#f5f5f5'];
 function drawGasInside(){
@@ -351,7 +413,7 @@ try{
   }
 }catch(e){}
 function save(){
-  try{if(curSlot===null||menuOpen||curAcc===null)return;putSlot(curSlot,{t:Date.now(),money,cars:cars.map(c=>({x:Math.round(c.x),y:Math.round(c.y),a:c.a,m:c.m,c:c.c,f:c.f})),px:Math.round(P.x),py:Math.round(P.y),pa:P.a,ci:cars.indexOf(P.car)})}catch(e){}
+  try{if(curSlot===null||menuOpen||curAcc===null)return;putSlot(curSlot,{t:Date.now(),money,cars:cars.map(c=>({x:Math.round(c.x),y:Math.round(c.y),a:c.a,m:c.m,c:c.c,f:c.f})),px:Math.round(P.x),py:Math.round(P.y),pa:P.a,ci:cars.indexOf(P.car),am:ammo})}catch(e){}
 }
 setInterval(save,3000);
 addEventListener('pagehide',()=>{lastCloud=0;save()});
@@ -501,6 +563,7 @@ function resetState(){
   cars.push({x:C*2+170,y:C*2+60,a:0,v:0,c:'#e63946'},{x:C*4+200,y:C*3+60,a:Math.PI,v:0,c:'#2a9d8f'},{x:C*3+60,y:C*5+200,a:Math.PI/2,v:0,c:'#f4a261'});
   P.x=C*2+60;P.y=C*2+60;P.a=0;P.car=null;
   if(gunOn)slot0.click();
+  ammo=12;bullets.length=0;
 }
 function loadSlot(d){
   resetState();
@@ -508,6 +571,7 @@ function loadSlot(d){
   for(const c of d.cars)cars.push({x:c.x,y:c.y,a:c.a,v:0,m:c.m,c:c.c,f:c.f});
   P.x=Number.isFinite(d.px)?d.px:C*2+60;P.y=Number.isFinite(d.py)?d.py:C*2+60;P.a=d.pa||0;
   P.car=d.ci>=0&&cars[d.ci]?cars[d.ci]:null;
+  ammo=Number.isFinite(d.am)?d.am:12;
 }
 function closeMenu(){menuOpen=false;menuEl.hidden=true}
 function begin(n,fresh){curSlot=n;closeMenu();if(fresh){lastCloud=0;save()}}
@@ -543,7 +607,7 @@ function showMenu(view,n){
   }
 }
 document.getElementById('menubtn').addEventListener('click',()=>{
-  if(menuOpen||shopOpen||paintOpen||fuelOpen||invOpen)return;
+  if(menuOpen||shopOpen||paintOpen||fuelOpen||invOpen||gsOpen)return;
   lastCloud=0;save();menuOpen=true;menuEl.hidden=false;showMenu('main');
 });
 showMenu('main');
@@ -564,9 +628,11 @@ shopEl.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>{
 
 // Логика
 function update(dt){
-  if(menuOpen||shopOpen||paintOpen||fuelOpen||invOpen)return;
+  if(menuOpen||shopOpen||paintOpen||fuelOpen||invOpen||gsOpen)return;
+  stepBullets(dt);
   for(const t of traffic){
-    const stop=!P.car&&Math.hypot(t.x-P.x,t.y-P.y)<110,d=stop?0:t.v*dt*(t.fw?1:-1);
+    if(t.stun>0)t.stun-=dt;
+    const stop=t.stun>0||(!P.car&&Math.hypot(t.x-P.x,t.y-P.y)<110),d=stop?0:t.v*dt*(t.fw?1:-1);
     if(t.hor){t.x+=d;if(t.x>S+50)t.x=-50;else if(t.x<-50)t.x=S+50}
     else{t.y+=d;if(t.y>S+50)t.y=-50;else if(t.y<-50)t.y=S+50}
   }
@@ -579,6 +645,7 @@ function update(dt){
       else openFuel();
     }
   }else fuelLock=false;
+  if(Math.hypot(P.x-GSX,P.y-GSY)<40){if(!P.car&&!gsLock)openGS()}else gsLock=false;
   if(sgCd>0)sgCd-=dt;
   const insG=!P.car&&gasFloor(P.x,P.y);
   if(insG){
@@ -673,6 +740,8 @@ function update(dt){
   }
   const hs='$'+money+(wanted?'  '+'★'.repeat(wanted):'');
   if(mEl.textContent!==hs)mEl.textContent=hs;
+  amEl.hidden=!gunOn;fireBtn.hidden=!(gunOn&&!P.car);
+  if(gunOn){const at='🔫 '+ammo;if(amEl.textContent!==at)amEl.textContent=at}
   if(P.car){
     const f=P.car.f===undefined?1:P.car.f,pc=Math.round(f*100);
     if(fbEl.hidden)fbEl.hidden=false;
@@ -747,6 +816,9 @@ function draw(){
   g.fillStyle=jwCd>0?'rgba(150,150,150,.45)':'rgba(126,224,255,'+(.35+.3*(.5+.5*Math.sin(performance.now()/200)))+')';
   g.beginPath();g.arc(JWX,JWY,34,0,7);g.fill();
   if(jwCd>0){g.fillStyle='#fff';g.font='700 14px system-ui,sans-serif';g.fillText(Math.ceil(jwCd)+' с',JWX,JWY+5)}
+  g.fillStyle='#7a1f2b';g.fillRect(1744,544,232,232);g.fillStyle='#a63446';g.fillRect(1760,560,200,200);
+  g.fillStyle='#fff';g.font='800 24px system-ui,sans-serif';g.textAlign='center';g.fillText('ОРУЖИЕ',1860,670);
+  g.fillStyle='rgba(255,90,90,'+(.3+.25*(.5+.5*Math.sin(performance.now()/220)))+')';g.beginPath();g.arc(GSX,GSY,34,0,7);g.fill();
   g.strokeStyle='#fff';g.lineWidth=3;
   for(const k of cash){
     if(k.x<P.x-hw||k.x>P.x+hw||k.y<P.y-hh||k.y>P.y+hh)continue;
@@ -759,6 +831,15 @@ function draw(){
   }
   for(const t of traffic)if(Math.abs(t.x-P.x)<hw&&Math.abs(t.y-P.y)<hh)drawCar(t);
   for(const c of cars)drawCar(c);
+  for(const tg of targets){
+    if(tg.t>0)continue;
+    g.fillStyle='#fff';g.beginPath();g.arc(tg.x,tg.y,12,0,7);g.fill();
+    g.fillStyle='#e63946';g.beginPath();g.arc(tg.x,tg.y,8,0,7);g.fill();
+    g.fillStyle='#fff';g.beginPath();g.arc(tg.x,tg.y,4,0,7);g.fill();
+  }
+  g.strokeStyle='#ffe066';g.lineWidth=3;g.beginPath();
+  for(const b of bullets){g.moveTo(b.x,b.y);g.lineTo(b.x-Math.cos(b.a)*10,b.y-Math.sin(b.a)*10)}
+  g.stroke();
   for(const c of cops){
     drawCar(c);g.save();g.translate(c.x,c.y);g.rotate(c.a);
     g.fillStyle=(Math.floor(performance.now()/150)%2)?'#ff2b2b':'#2b6bff';g.fillRect(-4,-9,6,18);g.restore();
@@ -780,7 +861,7 @@ function draw(){
     for(let i=0;i<N;i++)for(let j=0;j<N;j++)g.fillRect(mx+(i*C+R)*k,my+(j*C+R)*k,(C-R)*k,(C-R)*k);
     g.globalAlpha=1;
     const dot=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(mx+x*k,my+y*k,r,0,7);g.fill()};
-    dot(SHX,SHY,4,'#ffd166');dot(SGX,SGY,4,sgCd>0?'#999':'#6fe39a');dot(SBX,SBY,4,sbCd>0?'#999':'#5aa0ff');dot(PX,PY,4,'#d66bff');dot(660,660,5,'#fff');dot(660,660,3,'#1d3f8f');dot(FUX,FUY,3,'#ff8c3c');dot(JWX,JWY,4,jwCd>0?'#999':'#7ee0ff');
+    dot(SHX,SHY,4,'#ffd166');dot(SGX,SGY,4,sgCd>0?'#999':'#6fe39a');dot(SBX,SBY,4,sbCd>0?'#999':'#5aa0ff');dot(PX,PY,4,'#d66bff');dot(660,660,5,'#fff');dot(660,660,3,'#1d3f8f');dot(FUX,FUY,3,'#ff8c3c');dot(JWX,JWY,4,jwCd>0?'#999':'#7ee0ff');dot(GSX,GSY,4,'#ff5a5a');
     for(const c of cars)dot(c.x,c.y,2,'#cfe8ff');
     for(const c of cops)dot(c.x,c.y,3,Math.floor(performance.now()/150)%2?'#ff2b2b':'#2b6bff');
     dot(P.x,P.y,4.5,'#fff');dot(P.x,P.y,2.8,'#ff6b35');
