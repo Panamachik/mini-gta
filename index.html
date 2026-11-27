@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Мини GTA v2.5 beta</title>
+<title>Мини GTA v3.0 beta</title>
 <style>
 :root{color-scheme:dark;box-sizing:border-box}
 html,body{margin:0;height:100%;background:#23262b;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -85,7 +85,7 @@ canvas{display:block;width:100%;height:100%}
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><span id="m">$0</span><small>v2.5 beta · оружие · левая часть экрана — джойстик</small>
+<div id="hud"><span id="m">$0</span><small>v3.0 beta · новая карта · левая часть экрана — джойстик</small>
 <div id="fb" hidden><i id="fi"></i><b id="ft"></b></div>
 <div id="am" hidden></div></div>
 <button id="act">Сесть</button>
@@ -102,7 +102,7 @@ canvas{display:block;width:100%;height:100%}
 <button id="menubtn">☰</button>
 <div id="menu">
 <h1>МИНИ GTA</h1>
-<p>v2.5 beta</p>
+<p>v3.0 beta</p>
 <p id="menuacc"></p>
 <div id="menubox"></div>
 </div>
@@ -150,8 +150,72 @@ function rs(){dpr=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*dpr;
 addEventListener('resize',rs);rs();
 
 // Мир: сетка кварталов 8x8, дороги шириной R, здания внутри кварталов
-const C=400,R=120,N=12,S=C*N;
-function solid(x,y){
+const C=400,R=120,N=14,S=C*N;
+// v3.0 beta: новая карта — река с мостами, тоннели через кварталы, парки
+const RV=8,BR=[3,7,11],SPEC=[[3,3],[2,4],[6,1],[1,1],[6,6],[8,4],[4,1]],TUNH=[[5,3],[9,6],[3,11]],TUNV=[[7,3],[10,1],[1,6]];
+function btype(i,j){
+  if(j===RV)return 1;
+  if(TUNH.some(t=>t[0]===i&&t[1]===j))return 3;
+  if(TUNV.some(t=>t[0]===i&&t[1]===j))return 4;
+  if(SPEC.some(t=>t[0]===i&&t[1]===j))return 0;
+  if(i>0&&j>0&&(i*7+j*5)%9===0)return 2;
+  return 0;
+}
+function water(x,y){
+  const i=(x/C)|0,j=(y/C)|0,lx=x-i*C,ly=y-j*C;
+  return j===RV&&ly>=R&&!(BR.includes(i)&&lx<R);
+}
+function solidCop(x,y){
+  if(x<0||y<0||x>=S||y>=S)return true;
+  if(!solidBase(x,y))return false;
+  const i=(x/C)|0,j=(y/C)|0,lx=x-i*C,ly=y-j*C,t=btype(i,j);
+  if(t===1)return false;
+  if(t===3&&ly>230&&ly<290)return false;
+  if(t===4&&lx>230&&lx<290)return false;
+  return true;
+}
+function solid(x,y){return solidCop(x,y)||water(x,y)}
+function parkFoot(x,y){const i=(x/C)|0,j=(y/C)|0;return x-i*C>=R&&y-j*C>=R&&btype(i,j)===2}
+function solidBul(x,y){return solidCop(x,y)&&!parkFoot(x,y)}
+function drawWater(i,j,x,y){
+  const w=C-R;
+  g.fillStyle='#2f6db5';g.fillRect(x,y,w,w);
+  if(!BR.includes(i)){g.fillRect(i*C,y,R,w)}
+  g.strokeStyle='rgba(255,255,255,.18)';g.lineWidth=2;g.beginPath();
+  for(let k=0;k<6;k++){const x0=x+((k*53+i*17)%220)+10,y0=y+k*45+12;g.moveTo(x0,y0);g.lineTo(x0+22,y0)}
+  g.stroke();
+  if(BR.includes(i)){
+    const bx=i*C;
+    g.fillStyle='#4a4f58';g.fillRect(bx,y,R,w);
+    g.fillStyle='#b8bcc4';g.fillRect(bx,y,6,w);g.fillRect(bx+R-6,y,6,w);
+    g.fillStyle='#8f949c';for(let k=0;k<w;k+=28){g.fillRect(bx-2,y+k,10,4);g.fillRect(bx+R-8,y+k,10,4)}
+    g.strokeStyle='#e8d44d';g.lineWidth=3;g.setLineDash([22,18]);g.beginPath();g.moveTo(bx+R/2,y);g.lineTo(bx+R/2,y+w);g.stroke();g.setLineDash([]);
+  }
+}
+function drawPark(i,j,x,y){
+  const w=C-R,r=n=>((i*131+j*71+n*97)%1000)/1000;
+  g.fillStyle='#8b9099';g.fillRect(x,y,w,w);
+  g.fillStyle='#4c9a4a';g.fillRect(x+6,y+6,w-12,w-12);
+  g.fillStyle='#c9b88a';g.fillRect(x+w/2-8,y+6,16,w-12);g.fillRect(x+6,y+w/2-8,w-12,16);
+  for(let k=0;k<7;k++){
+    const tx=x+30+r(k)*(w-60),ty=y+30+r(k+9)*(w-60);
+    g.fillStyle='rgba(0,0,0,.22)';g.beginPath();g.arc(tx+4,ty+5,14,0,7);g.fill();
+    g.fillStyle='#2f7a35';g.beginPath();g.arc(tx,ty,14,0,7);g.fill();
+    g.fillStyle='#4fae55';g.beginPath();g.arc(tx-3,ty-3,8,0,7);g.fill();
+  }
+}
+function drawTunnel(i,j,bt){
+  const hz=bt===3,tx=hz?i*C+R:i*C+230,ty=hz?j*C+230:j*C+R,w=hz?C-R:60,h=hz?60:C-R;
+  g.fillStyle='#22262c';g.fillRect(tx,ty,w,h);
+  g.strokeStyle='#e8d44d';g.lineWidth=2;g.setLineDash([14,12]);g.beginPath();
+  if(hz){g.moveTo(tx,ty+30);g.lineTo(tx+w,ty+30)}else{g.moveTo(tx+30,ty);g.lineTo(tx+30,ty+h)}
+  g.stroke();g.setLineDash([]);
+  g.fillStyle='rgba(255,230,140,.75)';
+  for(let k=20;k<(hz?w:h);k+=40){if(hz){g.fillRect(tx+k,ty+2,3,3);g.fillRect(tx+k,ty+h-5,3,3)}else{g.fillRect(tx+2,ty+k,3,3);g.fillRect(tx+w-5,ty+k,3,3)}}
+  g.fillStyle='#bfc3ca';
+  if(hz){g.fillRect(tx-3,ty-6,7,h+12);g.fillRect(tx+w-4,ty-6,7,h+12)}else{g.fillRect(tx-6,ty-3,w+12,7);g.fillRect(tx-6,ty+h-4,w+12,7)}
+}
+function solidBase(x,y){
   if(x<0||y<0||x>=S||y>=S)return true;
   const lx=x%C,ly=y%C;
   return lx>R+24&&ly>R+24&&lx<C-24&&ly<C-24;
@@ -162,12 +226,12 @@ const GW=[[1043,1904,1069,1964],[1057,1904,1164,1930],[958,1790,978,1880],[1142,
 function inR(x,y,r){return x>=r[0]&&x<r[2]&&y>=r[1]&&y<r[3]}
 function gasFloor(x,y){return(x>=956&&x<1164&&y>=1756&&y<1964)||(x>=1030&&x<1090&&y>=1744&&y<1756)}
 function solidFoot(x,y){
-  if(!inR(x,y,GB))return solid(x,y);
+  if(!inR(x,y,GB))return solid(x,y)&&!parkFoot(x,y);
   if(!gasFloor(x,y))return true;
   for(const r of GW)if(inR(x,y,r))return true;
   return false;
 }
-function hit(x,y,r){const f=r<12?solidFoot:solid;return f(x-r,y-r)||f(x+r,y-r)||f(x-r,y+r)||f(x+r,y+r)}
+function hit(x,y,r){const f=r<12?solidFoot:(r===17?solidCop:solid);return f(x-r,y-r)||f(x+r,y-r)||f(x-r,y+r)||f(x+r,y+r)}
 function mv(o,dx,dy,r){
   const nx=o.x+dx,ny=o.y+dy;
   if(!hit(nx,ny,r)){o.x=nx;o.y=ny;return 1}
@@ -184,7 +248,8 @@ const cars=[
 ];
 let money=0;
 const cash=[];
-function spawnCash(){
+function spawnCash(){let s;do{s=spawnCash0()}while(water(s.x,s.y));return s}
+function spawnCash0(){
   const i=Math.floor(Math.random()*N),j=Math.floor(Math.random()*N);
   if(Math.random()<.5)return{x:i*C+Math.random()*C,y:j*C+12+Math.random()*96};
   return{x:i*C+12+Math.random()*96,y:j*C+Math.random()*C};
@@ -197,6 +262,7 @@ let wanted=0,wTimer=0,msg='',msgT=0;const cops=[];
 let robN=0,robT=0;
 function newPed(){
   const i=1+Math.floor(Math.random()*(N-1)),j=1+Math.floor(Math.random()*(N-1)),ax=Math.random()<.5?0:1;
+  if(j===RV||(ax===0&&j===RV+1))return newPed();
   const p={a:0,t:0,w:Math.random()*3,h:Math.floor(Math.random()*360),ax,d:Math.random()<.5?1:-1};
   if(ax===0){p.x=i*C+R+40;p.lo=j*C-12;p.hi=j*C+R+12;p.y=p.lo+Math.random()*(p.hi-p.lo)}
   else{p.y=j*C+R+40;p.lo=i*C-12;p.hi=i*C+R+12;p.x=p.lo+Math.random()*(p.hi-p.lo)}
@@ -325,7 +391,7 @@ function stepBullets(dt){
     for(let s=0;s<4&&!dead;s++){
       const st=(b.v||700)*dt/4;
       b.x+=Math.cos(b.a)*st;b.y+=Math.sin(b.a)*st;b.d+=st;
-      if(b.d>(b.r||520)||solid(b.x,b.y)){dead=true;break}
+      if(b.d>(b.r||520)||solidBul(b.x,b.y)){dead=true;break}
       for(let k=0;k<peds.length&&!dead;k++){
         const p=peds[k];
         if(Math.hypot(p.x-b.x,p.y-b.y)<12){peds[k]=newPed();wanted=Math.min(5,wanted+1);wTimer=Math.max(wTimer,20);msg='Стрельба по людям!';msgT=1.5;dead=true}
@@ -383,7 +449,7 @@ document.getElementById('fuelbuy').addEventListener('click',()=>{
 // v4.0: трафик (пока только для красоты, без столкновений)
 const traffic=[];
 function newTraffic(){
-  const hor=Math.random()<.5,r=Math.floor(Math.random()*N),fw=Math.random()<.5,pos=Math.random()*S;
+  const hor=Math.random()<.5,fw=Math.random()<.5,pos=Math.random()*S,r=hor?Math.floor(Math.random()*N):BR[Math.floor(Math.random()*BR.length)];
   const t={c:'hsl('+Math.floor(Math.random()*360)+',35%,55%)',v:120+Math.random()*80,hor,fw};
   if(hor){t.a=fw?0:Math.PI;t.x=pos;t.y=r*C+(fw?90:30)}
   else{t.a=fw?Math.PI/2:-Math.PI/2;t.y=pos;t.x=r*C+(fw?30:90)}
@@ -607,6 +673,8 @@ function loadSlot(d){
   P.car=d.ci>=0&&cars[d.ci]?cars[d.ci]:null;
   ammo=Number.isFinite(d.am)?d.am:12;
   own=Object.assign({shotgun:false,smg:false},d.ow||{});refreshInv();
+  if(water(P.x,P.y)){P.x=C*2+60;P.y=C*2+60;P.car=null}
+  for(const c of cars)if(water(c.x,c.y)){c.x=C*3+60;c.y=C*3+60}
 }
 function closeMenu(){menuOpen=false;menuEl.hidden=true}
 function begin(n,fresh){curSlot=n;closeMenu();if(fresh){lastCloud=0;save()}}
@@ -763,7 +831,7 @@ function update(dt){
       if(c.b>0){c.b-=dt;d+=1.4*c.s}
       let e=d-c.a;e=Math.atan2(Math.sin(e),Math.cos(e));
       c.a+=Math.max(-1,Math.min(1,e*3))*3.4*dt;
-      if(!mv(c,Math.cos(c.a)*(260+wanted*50)*dt,Math.sin(c.a)*(260+wanted*50)*dt,18)&&c.b<=0){c.b=.7;c.s=Math.random()<.5?1:-1}
+      if(!mv(c,Math.cos(c.a)*(260+wanted*50)*dt,Math.sin(c.a)*(260+wanted*50)*dt,17)&&c.b<=0){c.b=.7;c.s=Math.random()<.5?1:-1}
       if(Math.hypot(c.x-P.x,c.y-P.y)<34){
         const lost=Math.floor(money/2);money-=lost;wanted=0;cops.length=0;
         if(P.car){P.car.v=0;P.car=null}
@@ -820,6 +888,8 @@ function draw(){
   g.stroke();
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
     const x=i*C+R,y=j*C+R,h=(i*47+j*83)%360;
+    const bt=btype(i,j);
+    if(bt===1||bt===2){if(bt===1)drawWater(i,j,x,y);else drawPark(i,j,x,y);continue}
     g.fillStyle='#8b9099';g.fillRect(x,y,C-R,C-R);g.strokeStyle='#6d727b';g.lineWidth=2;g.strokeRect(x+1,y+1,C-R-2,C-R-2);
     g.fillStyle='rgba(0,0,0,.28)';g.fillRect(x+31,y+31,C-R-48,C-R-48);
     g.fillStyle='hsl('+h+',30%,40%)';g.fillRect(x+24,y+24,C-R-48,C-R-48);
@@ -827,6 +897,7 @@ function draw(){
     g.strokeStyle='rgba(255,255,255,.2)';g.lineWidth=2;g.strokeRect(x+40,y+40,C-R-80,C-R-80);
     g.fillStyle='rgba(0,0,0,.2)';g.fillRect(x+58,y+58,36,26);g.fillRect(x+C-R-102,y+C-R-96,30,30);
     g.fillStyle='rgba(255,255,255,.12)';g.fillRect(x+60,y+60,32,3);
+    if(bt>=3)drawTunnel(i,j,bt);
   }
   g.fillStyle='#b8860b';g.fillRect(1344,1344,232,232);g.fillStyle='#e0a82e';g.fillRect(1360,1360,200,200);
   g.fillStyle='#fff';g.font='800 30px system-ui,sans-serif';g.textAlign='center';g.fillText('АВТО',1460,1470);
@@ -854,7 +925,7 @@ function draw(){
   g.fillStyle='rgba(255,255,255,.8)';g.beginPath();
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
     const hx=i*C+R+20,hy=j*C,vx=i*C,vy=j*C+R+20;
-    for(let s=4;s<R;s+=12){g.rect(hx,hy+s,40,6);g.rect(vx+s,vy,6,40)}
+    for(let s=4;s<R;s+=12){g.rect(hx,hy+s,40,6);if(j!==RV)g.rect(vx+s,vy,6,40)}
   }
   g.fill();
   g.fillStyle='rgba(255,140,60,'+(.3+.25*(.5+.5*Math.sin(performance.now()/220)))+')';g.beginPath();g.arc(FUX,FUY,45,0,7);g.fill();
@@ -919,6 +990,9 @@ function draw(){
     g.globalAlpha=.85;g.fillStyle='#2a2e35';g.fillRect(mx,my,ms,ms);
     g.fillStyle='#5b616b';
     for(let i=0;i<N;i++)for(let j=0;j<N;j++)g.fillRect(mx+(i*C+R)*k,my+(j*C+R)*k,(C-R)*k,(C-R)*k);
+    g.fillStyle='#2f6db5';g.fillRect(mx,my+(RV*C+R)*k,ms,(C-R)*k);
+    g.fillStyle='#8b9099';for(const b of BR)g.fillRect(mx+b*C*k,my+(RV*C+R)*k,R*k,(C-R)*k);
+    g.fillStyle='#3f8f45';for(let i=0;i<N;i++)for(let j=0;j<N;j++)if(btype(i,j)===2)g.fillRect(mx+(i*C+R)*k,my+(j*C+R)*k,(C-R)*k,(C-R)*k);
     g.globalAlpha=1;
     const dot=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(mx+x*k,my+y*k,r,0,7);g.fill()};
     dot(SHX,SHY,4,'#ffd166');dot(SGX,SGY,4,sgCd>0?'#999':'#6fe39a');dot(SBX,SBY,4,sbCd>0?'#999':'#5aa0ff');dot(PX,PY,4,'#d66bff');dot(660,660,5,'#fff');dot(660,660,3,'#1d3f8f');dot(FUX,FUY,3,'#ff8c3c');dot(JWX,JWY,4,jwCd>0?'#999':'#7ee0ff');dot(GSX,GSY,4,'#ff5a5a');
