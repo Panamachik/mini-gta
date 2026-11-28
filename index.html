@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Мини GTA v3.0 beta</title>
+<title>Мини GTA v3.1 beta</title>
 <style>
 :root{color-scheme:dark;box-sizing:border-box}
 html,body{margin:0;height:100%;background:#23262b;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -85,7 +85,7 @@ canvas{display:block;width:100%;height:100%}
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><span id="m">$0</span><small>v3.0 beta · новая карта · левая часть экрана — джойстик</small>
+<div id="hud"><span id="m">$0</span><small>v3.1 beta · южный город · левая часть экрана — джойстик</small>
 <div id="fb" hidden><i id="fi"></i><b id="ft"></b></div>
 <div id="am" hidden></div></div>
 <button id="act">Сесть</button>
@@ -102,7 +102,7 @@ canvas{display:block;width:100%;height:100%}
 <button id="menubtn">☰</button>
 <div id="menu">
 <h1>МИНИ GTA</h1>
-<p>v3.0 beta</p>
+<p>v3.1 beta</p>
 <p id="menuacc"></p>
 <div id="menubox"></div>
 </div>
@@ -152,7 +152,7 @@ addEventListener('resize',rs);rs();
 // Мир: сетка кварталов 8x8, дороги шириной R, здания внутри кварталов
 const C=400,R=120,N=14,S=C*N;
 // v3.0 beta: новая карта — река с мостами, тоннели через кварталы, парки
-const RV=8,BR=[3,7,11],SPEC=[[3,3],[2,4],[6,1],[1,1],[6,6],[8,4],[4,1]],TUNH=[[5,3],[9,6],[3,11]],TUNV=[[7,3],[10,1],[1,6]];
+const RV=8,BR=[3,7,11],SPEC=[[3,3],[2,4],[9,10],[1,1],[1,10],[6,6],[8,4],[4,1]],TUNH=[[5,3],[9,6],[3,11]],TUNV=[[7,3],[10,1],[1,6]];
 function btype(i,j){
   if(j===RV)return 1;
   if(TUNH.some(t=>t[0]===i&&t[1]===j))return 3;
@@ -177,6 +177,20 @@ function solidCop(x,y){
 function solid(x,y){return solidCop(x,y)||water(x,y)}
 function parkFoot(x,y){const i=(x/C)|0,j=(y/C)|0;return x-i*C>=R&&y-j*C>=R&&btype(i,j)===2}
 function solidBul(x,y){return solidCop(x,y)&&!parkFoot(x,y)}
+const Y0=RV*C+R,Y1=(RV+1)*C,YM=(Y0+Y1)/2;
+// если коп и игрок по разные стороны реки, коп едет через ближайший мост
+function copTarget(c){
+  const sc=c.y<YM,sp=P.y<YM;
+  if(sc===sp)return[P.x,P.y];
+  let b=BR[0];for(const k of BR)if(Math.abs(k*C+60-c.x)<Math.abs(b*C+60-c.x))b=k;
+  const bx=b*C+60;
+  if(sc){
+    if(c.y<Y0-20&&Math.abs(c.x-bx)>35)return[bx,Y0-40];
+    return[bx,Y1+60];
+  }
+  if(c.y>=Y1+20&&Math.abs(c.x-bx)>35)return[bx,Y1+40];
+  return[bx,Y0-60];
+}
 function drawWater(i,j,x,y){
   const w=C-R;
   g.fillStyle='#2f6db5';g.fillRect(x,y,w,w);
@@ -324,7 +338,7 @@ const SHX=1460,SHY=1332,shopEl=document.getElementById('shop'),sm=document.getEl
 let shopOpen=false,shopLock=false;
 // v0.6: заправка
 let sgCd=0,sgLock=false;const SGX=1060,SGY=1732;
-let sbCd=0,sbLock=false;const SBX=2660,SBY=532;
+let sbCd=0,sbLock=false;const SBX=3860,SBY=4132;
 // v5.0: топливо (у каждой машины свой бак c.f от 0 до 1)
 const FUX=924,FUY=1860,fuelEl=document.getElementById('fuel'),fm=document.getElementById('fuelmsg'),fh=document.getElementById('fuelh');
 const fbEl=document.getElementById('fb'),fiEl=document.getElementById('fi'),ftEl=document.getElementById('ft');
@@ -824,14 +838,14 @@ function update(dt){
     wTimer-=dt;
     while(cops.length<wanted+1){
       const ox=[0,-70,70,-140,140,-210][cops.length];
-      cops.push({x:660+ox,y:470,a:0,b:0,s:1,c:'#2b4c9b'});
+      cops.push({x:660+ox,y:P.y>=YM?4070:470,a:0,b:0,s:1,c:'#2b4c9b'});
     }
     for(const c of cops){
-      let d=Math.atan2(P.y-c.y,P.x-c.x);
+      const tp=copTarget(c);let d=Math.atan2(tp[1]-c.y,tp[0]-c.x);
       if(c.b>0){c.b-=dt;d+=1.4*c.s}
       let e=d-c.a;e=Math.atan2(Math.sin(e),Math.cos(e));
       c.a+=Math.max(-1,Math.min(1,e*3))*3.4*dt;
-      if(!mv(c,Math.cos(c.a)*(260+wanted*50)*dt,Math.sin(c.a)*(260+wanted*50)*dt,17)&&c.b<=0){c.b=.7;c.s=Math.random()<.5?1:-1}
+      if(!mv(c,Math.cos(c.a)*(260+wanted*50)*dt,Math.sin(c.a)*(260+wanted*50)*dt,18)&&c.b<=0){c.b=.7;c.s=Math.random()<.5?1:-1}
       if(Math.hypot(c.x-P.x,c.y-P.y)<34){
         const lost=Math.floor(money/2);money-=lost;wanted=0;cops.length=0;
         if(P.car){P.car.v=0;P.car=null}
@@ -908,8 +922,8 @@ function draw(){
   g.fillStyle=sgCd>0?'rgba(150,150,150,.45)':'rgba(255,209,102,'+(.35+.3*(.5+.5*Math.sin(performance.now()/200)))+')';
   g.beginPath();g.arc(SGX,SGY,34,0,7);g.fill();
   if(sgCd>0){g.fillStyle='#fff';g.font='700 14px system-ui,sans-serif';g.fillText(Math.ceil(sgCd)+' с',SGX,SGY+5)}
-  g.fillStyle='#44546a';g.fillRect(2544,544,232,232);g.fillStyle='#6b7f9e';g.fillRect(2560,560,200,200);
-  g.fillStyle='#fff';g.font='800 30px system-ui,sans-serif';g.textAlign='center';g.fillText('БАНК',2660,670);
+  g.fillStyle='#44546a';g.fillRect(3744,4144,232,232);g.fillStyle='#6b7f9e';g.fillRect(3760,4160,200,200);
+  g.fillStyle='#fff';g.font='800 30px system-ui,sans-serif';g.textAlign='center';g.fillText('БАНК',3860,4270);
   g.fillStyle=sbCd>0?'rgba(150,150,150,.45)':'rgba(90,160,255,'+(.35+.3*(.5+.5*Math.sin(performance.now()/200)))+')';
   g.beginPath();g.arc(SBX,SBY,34,0,7);g.fill();
   if(sbCd>0){g.fillStyle='#fff';g.font='700 14px system-ui,sans-serif';g.fillText(Math.ceil(sbCd)+' с',SBX,SBY+5)}
@@ -922,6 +936,12 @@ function draw(){
   g.fillStyle=(Math.floor(performance.now()/300)%2)?'#ff2b2b':'#2b6bff';g.fillRect(630,590,20,10);
   g.fillStyle=(Math.floor(performance.now()/300)%2)?'#2b6bff':'#ff2b2b';g.fillRect(670,590,20,10);
   g.fillStyle='#fff';g.font='800 24px system-ui,sans-serif';g.textAlign='center';g.fillText('ПОЛИЦИЯ',660,670);
+  g.save();g.translate(0,3600);
+  g.fillStyle='#1f3a6e';g.fillRect(544,544,232,232);g.fillStyle='#2e5090';g.fillRect(560,560,200,200);
+  g.fillStyle='#0d1b36';g.fillRect(610,544,100,18);
+  g.fillStyle=(Math.floor(performance.now()/300)%2)?'#ff2b2b':'#2b6bff';g.fillRect(630,590,20,10);
+  g.fillStyle=(Math.floor(performance.now()/300)%2)?'#2b6bff':'#ff2b2b';g.fillRect(670,590,20,10);
+  g.fillStyle='#fff';g.fillText('ПОЛИЦИЯ',660,670);g.restore();
   g.fillStyle='rgba(255,255,255,.8)';g.beginPath();
   for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
     const hx=i*C+R+20,hy=j*C,vx=i*C,vy=j*C+R+20;
@@ -995,7 +1015,7 @@ function draw(){
     g.fillStyle='#3f8f45';for(let i=0;i<N;i++)for(let j=0;j<N;j++)if(btype(i,j)===2)g.fillRect(mx+(i*C+R)*k,my+(j*C+R)*k,(C-R)*k,(C-R)*k);
     g.globalAlpha=1;
     const dot=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(mx+x*k,my+y*k,r,0,7);g.fill()};
-    dot(SHX,SHY,4,'#ffd166');dot(SGX,SGY,4,sgCd>0?'#999':'#6fe39a');dot(SBX,SBY,4,sbCd>0?'#999':'#5aa0ff');dot(PX,PY,4,'#d66bff');dot(660,660,5,'#fff');dot(660,660,3,'#1d3f8f');dot(FUX,FUY,3,'#ff8c3c');dot(JWX,JWY,4,jwCd>0?'#999':'#7ee0ff');dot(GSX,GSY,4,'#ff5a5a');
+    dot(SHX,SHY,4,'#ffd166');dot(SGX,SGY,4,sgCd>0?'#999':'#6fe39a');dot(SBX,SBY,4,sbCd>0?'#999':'#5aa0ff');dot(PX,PY,4,'#d66bff');dot(660,660,5,'#fff');dot(660,660,3,'#1d3f8f');dot(660,4260,5,'#fff');dot(660,4260,3,'#1d3f8f');dot(FUX,FUY,3,'#ff8c3c');dot(JWX,JWY,4,jwCd>0?'#999':'#7ee0ff');dot(GSX,GSY,4,'#ff5a5a');
     for(const c of cars)dot(c.x,c.y,2,'#cfe8ff');
     for(const c of cops)dot(c.x,c.y,3,Math.floor(performance.now()/150)%2?'#ff2b2b':'#2b6bff');
     dot(P.x,P.y,4.5,'#fff');dot(P.x,P.y,2.8,'#ff6b35');
