@@ -271,7 +271,7 @@ function solidFoot(x,y){
   for(const r of GW)if(inR(x,y,r))return true;
   return false;
 }
-function hit(x,y,r){const f=r<12?solidFoot:(r===17?solidCop:solid);return f(x-r,y-r)||f(x+r,y-r)||f(x-r,y+r)||f(x+r,y+r)}
+function hit(x,y,r){const f=r<12?solidFoot:(r===17?solidCop:solid);return f(x-r,y-r)||f(x+r,y-r)||f(x-r,y+r)||f(x+r,y+r)||(r<12&&(f(x,y)||f(x-r,y)||f(x+r,y)||f(x,y-r)||f(x,y+r)))}
 function mv(o,dx,dy,r){
   const nx=o.x+dx,ny=o.y+dy;
   if(!hit(nx,ny,r)){o.x=nx;o.y=ny;return 1}
@@ -453,19 +453,17 @@ let quest=null;
 // v5.2 beta: полиция выходит из машин и заходит в здания (заправка, казино)
 const parked=[];
 let BLDc=null;
-function BLD(){return BLDc||(BLDc={gas:{B:GB,E:[1060,1728],I:[1060,1790]},cas:{B:CB,E:[2260,4128],I:[2260,4180]}})}
+function BLD(){return BLDc||(BLDc={gas:{B:GB,E:[1060,1720],I:[1060,1790]},cas:{B:CB,E:[2260,4120],I:[2260,4190]}})}
 function bldAt(x,y){return gasFloor(x,y)?BLD().gas:casFloor(x,y)?BLD().cas:null}
 function footTarget(c,pB){
   const cB=bldAt(c.x,c.y);
   if(pB){
     if(cB===pB)return[P.x,P.y];
     const B=pB.B,E=pB.E,inX=c.x>B[0]-28&&c.x<B[2]+28;
-    if(c.y>B[1]-20){
-      if(inX){const wx=c.x<(B[0]+B[2])/2?B[0]-36:B[2]+36;return[wx,c.y]}
-      return[c.x,B[1]-36];
-    }
-    if(Math.hypot(c.x-E[0],c.y-E[1])<30)return pB.I;
-    return E;
+    if(c.y<B[1]-8)return Math.hypot(c.x-E[0],c.y-E[1])<30?pB.I:E;
+    if(Math.abs(c.x-E[0])<=26&&c.y<B[1]+16)return pB.I;
+    if(inX){const wx=c.x<(B[0]+B[2])/2?B[0]-36:B[2]+36;return[wx,c.y]}
+    return[c.x,B[1]-36];
   }
   if(cB)return cB.E;
   return[P.x,P.y];
